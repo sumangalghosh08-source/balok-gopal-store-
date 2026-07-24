@@ -1,1 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Store Manager: Counter & Tracker</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.1/firebase-database-compat.js"></script>
 
+    <style>
+        body { font-family: 'Segoe UI', Roboto, sans-serif; background-color: #f4f6f9; padding: 10px; color: #333; margin: 0; }
+        .nav-container { display: flex; gap: 10px; max-width: 900px; margin: 0 auto 15px auto; }
+        .nav-btn { flex: 1; padding: 15px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; background: #34495e; color: white; font-size: 1rem; }
+        .nav-btn.active { background: #2980b9; border-bottom: 4px solid #1a5276; }
+        .page { display: none; }
+        .page.active { display: block; }
+
+        /* CASH COUNTER STYLES */
+        .counter-container { max-width: 500px; margin: auto; background: white; padding: 20px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #f0f2f5; padding-bottom: 10px; }
+        .denom-row { display: flex; align-items: center; margin-bottom: 12px; background: #f8f9fa; padding: 10px; border-radius: 10px; }
+        .denom-label { width: 60px; font-weight: bold; color: #2c3e50; }
+        .denom-input { width: 100px; padding: 8px; border: 1px solid #ddd; border-radius: 6px; text-align: center; font-size: 16px; margin-right: 15px; }
+        .denom-total { flex-grow: 1; text-align: right; font-weight: 600; color: #444; }
+        .grand-total-section { background: #2c3e50; color: white; padding: 20px; border-radius: 10px; margin-top: 20px; text-align: center; }
+        .count-summary { display: flex; justify-content: space-around; margin-top: 10px; font-size: 0.85rem; border-top: 1px solid rgba(255,255,255,0.2); padding-top: 10px; }
+        .btn-group { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 15px; }
+        .btn { padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; transition: 0.3s; }
+        .btn-share { background: #27ae60; color: white; }
+        .btn-reset { background: #e74c3c; color: white; }
+        .btn-add-tracker { background: #2980b9; color: white; grid-column: span 2; margin-top: 5px; }
+
+        /* EARNINGS TRACKER STYLES */
+        .tracker-container { max-width: 900px; margin: auto; background: white; padding: 15px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.05); }
+        .form-container, .filter-container { text-align: center; margin-bottom: 15px; padding-bottom: 15px; border-bottom: 1px solid #eee; }
+        .tracker-input, .tracker-select { padding: 12px; margin: 5px 2px; border: 1px solid #ddd; border-radius: 6px; width: 100%; box-sizing: border-box; font-size: 16px; }
+        .btn-main { padding: 14px; background-color: #27ae60; color: white; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; width: 100%; margin-top: 5px; }
+        .btn-delete, .btn-edit { padding: 7px 10px; font-size: 0.72rem; width: auto; margin: 0 2px; border-radius: 4px; color: white; border:none; cursor: pointer; }
+        .btn-delete { background-color: #e74c3c; }
+        .btn-edit { background-color: #f39c12; }
+        .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; margin-top: 15px; border-radius: 8px; border: 1px solid #eee; }
+        table { width: 100%; border-collapse: collapse; min-width: 720px; } 
+        th, td { border-bottom: 1px solid #eee; padding: 12px 8px; text-align: center; }
+        th { background-color: #34495e; color: white; font-size: 0.75rem; text-transform: uppercase; }
+        .action-col { min-width: 145px; width: 145px; white-space: nowrap; }
+        .profit { color: #27ae60; font-weight: bold; }
+        .loss { color: #e74c3c; font-weight: bold; }
+        .total-earn { color: #2980b9; font-weight: bold; }
+        .summary-box { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 20px; background: #f8f9fa; padding: 15px; border-radius: 12px; }
+        .summary-item { text-align: center; padding: 10px; background: white; border-radius: 8px; border: 1px solid #eee; }
+        .summary-item span { display: block; font-size: 1.1em; font-weight: bold; margin-top: 5px; }
+        .span-full { grid-column: span 2; color: white; }
+        .tracker-actions { margin-top: 15px; text-align: center; }
+
+        /* EXPENSE PANEL STYLES */
+        .expense-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; background: #f8f9fa; padding: 15px; border-radius: 12px; }
+        .monthly-box { margin-top: 20px; padding-top: 15px; border-top: 1px solid #eee; text-align: center; }
+        .monthly-box h3 { margin-bottom: 8px; color: #2c3e50; }
+        tr.date-row td:first-child { cursor: pointer; text-decoration: underline dotted; }
+        .product-report { margin-top: 20px; padding: 16px; border-radius: 12px; background: #eef6fb; border: 1px solid #cfe4f2; }
+        .product-report h3 { margin: 0 0 12px; color: #2c3e50; }
+        .product-report-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .product-metric { background: white; border-radius: 8px; padding: 12px 8px; text-align: center; }
+        .product-metric small { display: block; color: #7f8c8d; }
+        .product-metric strong { display: block; margin-top: 5px; color: #2c3e50; font-size: 1.05rem; }
+        .product-profit strong { color: #27ae60; }
+        .margin-help { display: block; font-size: 0.78rem; color: #7f8c8d; margin-top: 4px; }
+
+        /* INVOICE STYLES */
+        .invoice-box { margin-top: 20px; border: 1px solid #ddd; border-radius: 10px; padding: 15px; background: #fffefb; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+        .invoice-box table { min-width: unset; }
+        .invoice-total { text-align: right; font-weight: bold; padding: 10px; font-size: 1.1em; color: #2c3e50; }
+
+        @media (min-width: 600px) {
+            .tracker-input, .tracker-select { width: auto; min-width: 140px; }
+            .btn-main { width: auto; padding: 12px 25px; }
+            .summary-box { grid-template-columns: repeat(7, 1fr); }
+            .span-full { grid-column: span 1; }
+        }
+        @media (max-width: 599px) {
+            .product-report-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="nav-container">
+    <button id="nav-btn-counter" class="nav-btn active" onclick="switchPage('counter', this)">Cash Calculator</button>
+    <button id="nav-btn-expense" class="nav-btn" onclick="switchPage('expense', this)">Expense Panel</button>
+    <button id="nav-btn-tracker" class="nav-btn" onclick="switchPage('tracker', this)">Earnings Tracker</button>
+</div>
+
+<div id="counter" class="page active">
+    <div class="counter-container" id="receiptContent">
+        <div class="header">
+            <h2 style="margin:0; color:#2c3e50;">BALOK GOPAL STORE</h2>
+            <p style="margin:5px 0; color:#7f8c8d; font-size:0.9rem;">Cash Denomination Report</p>
+            <p id="currentDateTime" style="font-size: 0.8rem; color: #95a5a6;"></p>
+        </div>
+        <div id="denominations">
+            <script>
+                const denoms = [500, 200, 100, 50, 20, 10, 5, 2, 1];
+                denoms.forEach(d => {
+                    const type = d > 5 ? 'note' : 'coin';
+                    document.write(`
+                        <div class="denom-row">
+                            <span class="denom-label">₹${d}</span>
+                            <input type="number" class="denom-input" data-value="${d}" data-type="${type}" oninput="calculate()" placeholder="0">
+                            <span class="denom-total">₹0</span>
+                        </div>
+                    `);
+                });
+            </script>
+        </div>
+        <div class="grand-total-section">
+            <div style="font-size: 0.9rem; opacity: 0.9;">GRAND TOTAL</div>
+            <div id="grandTotal" style="font-size: 2rem; font-weight: 800; margin: 5px 0;">₹0</div>
+            <div id="totalInWords" style="font-size: 0.8rem; font-style: italic; opacity: 0.8; margin-bottom:10px;">Zero Rupees Only</div>
+            <div class="count-summary">
+                <span>Total Notes: <b id="totalNotes">0</b></span>
+                <span>Total Coins: <b id="totalCoins">0</b></span>
+            </div>
+        </div>
+        <div class="btn-group" id="counterBtns">
+            <button class="btn btn-reset" onclick="resetCounter()">Reset</button>
+            <button class="btn btn-share" onclick="shareReceipt()">Share Receipt</button>
+            <button class="btn btn-add-tracker" onclick="sendToTracker()">Add to Daily Tracker</button>
+        </div>
+    </div>
+</div>
+
+<div id="expense" class="page">
+    <div class="tracker-container" id="expensePanelArea">
+        <h2 style="text-align: center;">Expense Panel</h2>
+
+        <div class="filter-container">
+            <label>Working Date: </label>
+            <input type="date" id="expDate" class="tracker-input" style="width:auto" onchange="renderExpensePanel()">
+        </div>
+
+        <div class="form-container">
+            <input id="expSearch" class="tracker-input" placeholder="Search Item" oninput="filterExpItems()">
+            <select id="expItem" class="tracker-select" onchange="loadSelectedProductMargin()"></select>
+            <input id="expNewItem" class="tracker-input" placeholder="New Item Name (if 'Add New Item' selected)">
+            <input id="expAmt" type="number" class="tracker-input" placeholder="Amount">
+            <select id="expMode" class="tracker-select"><option>Cash</option><option>Online</option></select>
+            <input id="expMargin" type="number" min="0" max="100" step="0.01" class="tracker-input" placeholder="Profit Margin %">
+            <span class="margin-help">Set or update the profit margin for this product.</span>
+            <button class="btn-main" onclick="addExpenseEntry()">Save Expense</button>
+            <button class="btn-main" style="background:#8e44ad;" onclick="saveProductMargin()">Save Product Margin</button>
+        </div>
+
+        <div class="table-wrapper">
+            <table>
+                <thead><tr><th>Item</th><th>Amount</th><th>Mode</th><th class="action-col">Action</th></tr></thead>
+                <tbody id="expenseRows"></tbody>
+            </table>
+        </div>
+
+        <div class="expense-summary">
+            <div class="summary-item">Cash Expense<span>₹<span id="expCash">0</span></span></div>
+            <div class="summary-item">Online Expense<span>₹<span id="expOnline">0</span></span></div>
+            <div class="summary-item" style="background:#2c3e50;color:white;">Total Expense<span>₹<span id="expTotal">0</span></span></div>
+        </div>
+
+        <div class="monthly-box">
+            <h3>Monthly Report</h3>
+            <div id="expMonthly"></div>
+        </div>
+
+        <div class="tracker-actions">
+            <button class="btn-main" style="background:#2980b9;" onclick="exportExpenseToTracker()">Export to Earnings Tracker</button>
+        </div>
+    </div>
+</div>
+
+<div id="tracker" class="page">
+    <div class="tracker-container" id="trackerReportArea">
+        <h2 style="text-align: center;">Daily Earnings Tracker</h2>
+        
+        <div class="filter-container" id="trackerFilters">
+            <div style="margin-bottom: 10px;">
+                <label>Month: </label>
+                <select id="filterMonth" class="tracker-select" onchange="renderTable()"></select>
+                <select id="filterYear" class="tracker-select" onchange="renderTable()"></select>
+            </div>
+            <div style="margin-bottom: 10px;">
+                <label>Product report: </label>
+                <select id="trackerProduct" class="tracker-select" onchange="renderTable()">
+                    <option value="">Select a product</option>
+                </select>
+            </div>
+            <div>
+                <label>From: </label><input type="date" id="filterFrom" class="tracker-input" onchange="renderTable()" style="width: auto;">
+                <label> To: </label><input type="date" id="filterTo" class="tracker-input" onchange="renderTable()" style="width: auto;">
+            </div>
+        </div>
+
+        <div class="form-container" id="trackerForm">
+            <input type="date" id="date" class="tracker-input">
+            <input type="text" id="obal" class="tracker-input" placeholder="Opening Balance" onblur="solveMath(this)">
+            <input type="text" id="cash" class="tracker-input" placeholder="Cash (e.g. 500+200)" onblur="solveMath(this)">
+            <input type="text" id="online" class="tracker-input" placeholder="Online (e.g. 100+50)" onblur="solveMath(this)">
+            <input type="text" id="expenses" class="tracker-input" placeholder="Expenses (e.g. 10+20)" onblur="solveMath(this)">
+            <input type="text" id="loan" class="tracker-input" placeholder="Loan (optional)" onblur="solveMath(this)">
+            <button id="mainBtn" class="btn-main" onclick="saveData()">Add Entry</button>
+        </div>
+        <div class="table-wrapper">
+            <table>
+                <thead>
+                    <tr>
+                        <th id="colHeader">Date</th>
+                        <th>OB</th>
+                        <th>Cash</th>
+                        <th>Online</th>
+                        <th>Expanse</th>
+                        <th>Total</th>
+                        <th>Earning</th>
+                        <th>Loan</th>
+                        <th class="action-col">Action</th>
+                    </tr>
+                </thead>
+                <tbody id="dataTable"></tbody>
+            </table>
+        </div>
+        <div class="summary-box">
+            <div class="summary-item">Opening Balance<span>₹<span id="sumOB">0</span></span></div>
+            <div class="summary-item">Cash<span>₹<span id="sumCash">0</span></span></div>
+            <div class="summary-item">Online<span>₹<span id="sumOnline">0</span></span></div>
+            <div class="summary-item">Expenses<span>₹<span id="sumExp">0</span></span></div>
+            <div class="summary-item total-earn">Total<span>₹<span id="sumTotal">0</span></span></div>
+            <div class="summary-item">Loan<span>₹<span id="sumLoan">0</span></span></div>
+            <div class="summary-item span-full" id="earningBox">Earning <span id="sumEarning">0</span></div>
+        </div>
+        <div id="trackerProductReport" class="product-report">
+            <h3>Product Monthly Report</h3>
+            <div>Select a product to see its monthly expense and estimated profit.</div>
+        </div>
+        <div class="tracker-actions" id="trackerShareBtn">
+            <button class="btn btn-share" onclick="shareTrackerReport()" style="width: 100%; max-width: 300px;">Share Report</button>
+        </div>
+
+        <div id="invoiceArea" style="display:none;"></div>
+    </div>
+</div>
+
+<script>
+    // --- FIREBASE CONFIGURATION ---
+    const firebaseConfig = {
+        apiKey: "AIzaSyAtP4Lt_hRK643nrhjVO7AhUcq5Xc5gofU",
+        authDomain: "my-1st-project-a020c.firebaseapp.com",
+        databaseURL: "https://my-1st-project-a020c-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "my-1st-project-a020c",
+        storageBucket: "my-1st-project-a020c.firebasestorage.app",
+        messagingSenderId: "74804293750",
+        appId: "1:74804293750:web:6034dcb2113634bddbaf57",
+        measurementId: "G-441JY9DF24"
+    };
+
+    // Initialize Firebase
+    firebase.initializeApp(firebaseConfig);
+    const database = firebase.database();
+
+    // --- APP DATA ---
+    let currentRawTotal = 0; 
+    let editingId = null;
+    let editingExpenseId = null;
+    let entries = [];
+    let expenseEntries = [];
+    let productMargins = {};
+    let expItems = [
+        "Aam","Alu","Apple","Bedana","Bins","Bread","Cadbury","Cake","Capsicum",
+        "Cold Drinks","Deva","Dhaniyapata","Dry Fruits","Electric Bill","Gajar",
+        "House Expense","Ice Cream","Kathali Kola","Lays","Lonka","Milk","Mousambi",
+        "Narkel","Nespati","Paneer","Papad","Patilebu","Piyara","Plastic",
+        "Shyambazar","Shop Rent","Singapuri Kola","Sosha","Tomato","Van Fare","Water",
+        "Add New Item"
+    ];
+
+    const months = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
+    // --- FIREBASE LISTENERS ---
+    database.ref('earningsData').on('value', (snapshot) => {
+        const data = snapshot.val();
+        // Parse into array in case Firebase returns an object due to missing indexes
+        entries = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+        renderTable();
+    });
+
+    database.ref('expItems').on('value', (snapshot) => {
+        if(snapshot.exists()) {
+            const data = snapshot.val();
+            expItems = Array.isArray(data) ? data : Object.values(data);
+        } else {
+            // Push default items to Firebase on first load
+            database.ref('expItems').set(expItems);
+        }
+        loadExpItems();
+        loadProductFilter();
+    });
+
+    database.ref('productMargins').on('value', (snapshot) => {
+        productMargins = snapshot.val() || {};
+        loadSelectedProductMargin();
+        renderTable();
+    });
+
+    database.ref('expenseEntries').on('value', (snapshot) => {
+        const data = snapshot.val();
+        expenseEntries = data ? (Array.isArray(data) ? data : Object.values(data)) : [];
+        renderExpensePanel();
+    });
+
+    // --- UTILITIES ---
+    function dateToDMY(date) {
+        const d = new Date(date);
+        const day = String(d.getDate()).padStart(2, '0');
+        const month = String(d.getMonth() + 1).padStart(2, '0');
+        const year = d.getFullYear();
+        return `${day}-${month}-${year}`;
+    }
+
+    function switchPage(pageId, btn) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(pageId).classList.add('active');
+        btn.classList.add('active');
+    }
+
+    function solveMath(input) {
+        try {
+            let expression = input.value.replace(/[^-()\d/*+.]/g, '');
+            if(expression) { input.value = eval(expression); }
+        } catch (e) { console.log("Invalid math"); }
+    }
+
+    /* COUNTER LOGIC */
+    function calculate() {
+        let grandTotal = 0, noteCount = 0, coinCount = 0;
+        document.querySelectorAll('.denom-row').forEach(row => {
+            const input = row.querySelector('.denom-input');
+            const totalSpan = row.querySelector('.denom-total');
+            const val = parseInt(input.getAttribute('data-value'));
+            const count = parseInt(input.value) || 0;
+            const type = input.getAttribute('data-type');
+            if(type === 'note') noteCount += count; else coinCount += count;
+            const rowTotal = val * count;
+            totalSpan.innerText = '₹' + rowTotal.toLocaleString('en-IN');
+            grandTotal += rowTotal;
+        });
+        currentRawTotal = grandTotal;
+        document.getElementById('grandTotal').innerText = '₹' + grandTotal.toLocaleString('en-IN');
+        document.getElementById('totalNotes').innerText = noteCount;
+        document.getElementById('totalCoins').innerText = coinCount;
+        document.getElementById('totalInWords').innerText = "Rupees Only"; 
+    }
+
+    function sendToTracker() {
+        if(currentRawTotal === 0) {
+            alert("Please enter some amounts first!");
+            return;
+        }
+        document.getElementById('cash').value = currentRawTotal;
+        switchPage('tracker', document.getElementById('nav-btn-tracker'));
+        alert("Amount ₹" + currentRawTotal + " added to Cash entry!");
+    }
+
+    function resetCounter() {
+        if(confirm("Clear all counts?")) {
+            document.querySelectorAll('.denom-input').forEach(i => i.value = '');
+            calculate();
+        }
+    }
+
+    function shareReceipt() {
+        document.getElementById('counterBtns').style.display = 'none';
+        html2canvas(document.querySelector("#receiptContent")).then(canvas => {
+            canvas.toBlob(blob => {
+                const file = new File([blob], "cash_report.png", { type: "image/png" });
+                if (navigator.share) navigator.share({ files: [file], title: 'Cash Receipt' });
+                document.getElementById('counterBtns').style.display = 'grid';
+            });
+        });
+    }
+
+    /* INITIALIZATION */
+    window.onload = () => {
+        const today = new Date();
+        document.getElementById('date').value = today.toISOString().split('T')[0];
+        document.getElementById('expDate').value = today.toISOString().split('T')[0];
+        document.getElementById('currentDateTime').innerText = dateToDMY(today) + " " + today.toLocaleTimeString();
+        setupFilters();
+        renderTable();
+        loadExpItems();
+        renderExpensePanel();
+    };
+
+    function setupFilters() {
+        const monthSelect = document.getElementById('filterMonth');
+        const yearSelect = document.getElementById('filterYear');
+        
+        let allOpt = document.createElement('option');
+        allOpt.value = "all"; allOpt.innerHTML = "WHOLE YEAR (Summary)";
+        monthSelect.appendChild(allOpt);
+        
+        months.forEach((m, i) => {
+            let opt = document.createElement('option'); opt.value = i; opt.innerHTML = m;
+            if(i === new Date().getMonth()) opt.selected = true;
+            monthSelect.appendChild(opt);
+        });
+
+        for(let i = 2000; i <= 2100; i++) {
+            let opt = document.createElement('option'); 
+            opt.value = i; 
+            opt.innerHTML = i;
+            if(i === new Date().getFullYear()) opt.selected = true;
+            yearSelect.appendChild(opt);
+        }
+    }
+
+    /* TRACKER LOGIC */
+    function saveData() {
+        const dateVal = document.getElementById('date').value;
+        if (!dateVal) return alert("Select a date");
+        const ob = parseFloat(document.getElementById('obal').value) || 0;
+        const cash = parseFloat(document.getElementById('cash').value) || 0;
+        const online = parseFloat(document.getElementById('online').value) || 0;
+        const expenses = parseFloat(document.getElementById('expenses').value) || 0;
+        const loan = parseFloat(document.getElementById('loan').value) || 0;
+
+        // Every new save creates a new row. Existing rows only change after
+        // the user presses that row's Edit button.
+        const targetId = editingId;
+        const entry = { id: targetId !== null ? targetId : Date.now(), date: dateVal, ob, cash, online, expenses, loan };
+        if (targetId !== null) {
+            entries = entries.map(e => String(e.id) === String(targetId) ? entry : e);
+        } else {
+            entries.push(entry);
+        }
+        editingId = null;
+        document.getElementById('mainBtn').innerText = "Add Entry";
+        database.ref('earningsData').set(entries); // SYNC TO FIREBASE
+        resetTrackerForm();
+    }
+
+    function deleteEntry(id, event) {
+        event.stopPropagation();
+        if(confirm("Delete this entry?")) { 
+            entries = entries.filter(e => e.id !== id); 
+            database.ref('earningsData').set(entries); // SYNC TO FIREBASE
+        }
+    }
+
+    function resetTrackerForm() {
+        document.getElementById('obal').value = "";
+        document.getElementById('cash').value = ""; document.getElementById('online').value = ""; document.getElementById('expenses').value = "";
+        document.getElementById('loan').value = "";
+        document.getElementById('date').value = new Date().toISOString().split('T')[0];
+    }
+
+    function editEntry(id, event) {
+        if (event) event.stopPropagation();
+        const entry = entries.find(e => e.id === id); if(!entry) return;
+        document.getElementById('date').value = entry.date;
+        document.getElementById('obal').value = entry.ob || '';
+        document.getElementById('cash').value = entry.cash;
+        document.getElementById('online').value = entry.online; document.getElementById('expenses').value = entry.expenses;
+        document.getElementById('loan').value = entry.loan || '';
+        editingId = id; document.getElementById('mainBtn').innerText = "Update Entry";
+        window.scrollTo({top: 0, behavior: 'smooth'});
+    }
+
+    function renderTable() {
+        const tableBody = document.getElementById('dataTable');
+        const selMonth = document.getElementById('filterMonth').value;
+        const selYear = parseInt(document.getElementById('filterYear').value);
+        const fromDate = document.getElementById('filterFrom').value;
+        const toDate = document.getElementById('filterTo').value;
+        tableBody.innerHTML = "";
+        let tOB = 0, tCash = 0, tOnline = 0, tExp = 0, tTotal = 0, tEarning = 0, tLoan = 0;
+        let filtered;
+
+        if (fromDate && toDate) {
+            document.getElementById('colHeader').innerText = "Date";
+            filtered = entries.filter(e => e.date >= fromDate && e.date <= toDate).sort((a, b) => new Date(a.date) - new Date(b.date));
+        } else {
+            const yearFiltered = entries.filter(e => new Date(e.date).getFullYear() === selYear);
+            if (selMonth === "all") {
+                document.getElementById('colHeader').innerText = "Month";
+                let monthlyData = {};
+                yearFiltered.forEach(e => {
+                    const m = new Date(e.date).getMonth();
+                    if (!monthlyData[m]) monthlyData[m] = { ob: 0, cash: 0, online: 0, exp: 0, loan: 0 };
+                    monthlyData[m].ob += (e.ob || 0); monthlyData[m].cash += e.cash; monthlyData[m].online += e.online;
+                    monthlyData[m].exp += e.expenses; monthlyData[m].loan += (e.loan || 0);
+                });
+                Object.keys(monthlyData).sort((a,b) => a-b).forEach(mIdx => {
+                    const m = monthlyData[mIdx];
+                    const total = m.cash + m.online;
+                    const earning = (m.online + m.exp + m.cash) - (m.ob + m.loan);
+                    tOB += m.ob; tCash += m.cash; tOnline += m.online; tExp += m.exp; tTotal += total; tEarning += earning; tLoan += m.loan;
+                    tableBody.innerHTML += `<tr><td><strong>${months[mIdx]}</strong></td><td>${m.ob}</td><td>${m.cash}</td><td>${m.online}</td><td>${m.exp}</td><td class="total-earn">${total}</td><td class="${earning >= 0 ? 'profit' : 'loss'}">${earning}</td><td>${m.loan}</td><td class="action-col">-</td></tr>`;
+                });
+                updateSummary(tOB, tCash, tOnline, tExp, tTotal, tEarning, tLoan);
+                renderProductReport();
+                return;
+            } else {
+                document.getElementById('colHeader').innerText = "Date";
+                filtered = yearFiltered.filter(e => new Date(e.date).getMonth() === parseInt(selMonth)).sort((a, b) => new Date(a.date) - new Date(b.date));
+            }
+        }
+        filtered.forEach(e => {
+            const ob = e.ob || 0, loan = e.loan || 0;
+            const total = e.cash + e.online;
+            const earning = (e.online + e.expenses + e.cash) - (ob + loan);
+            tOB += ob; tCash += e.cash; tOnline += e.online; tExp += e.expenses; tTotal += total; tEarning += earning; tLoan += loan;
+            tableBody.innerHTML += `<tr><td onclick="showInvoice('${e.date}', event)"><strong>${dateToDMY(e.date)}</strong></td><td>${ob}</td><td>${e.cash}</td><td>${e.online}</td><td>${e.expenses}</td><td class="total-earn">${total}</td><td class="${earning >= 0 ? 'profit' : 'loss'}">${earning}</td><td>${loan}</td><td class="action-col"><button class="btn-edit" onclick="editEntry(${e.id}, event)">Edit</button><button class="btn-delete" onclick="deleteEntry(${e.id}, event)">Del</button></td></tr>`;
+        });
+        updateSummary(tOB, tCash, tOnline, tExp, tTotal, tEarning, tLoan);
+        renderProductReport();
+    }
+
+    function updateSummary(ob, c, o, exp, t, earning, loan) {
+        document.getElementById('sumOB').innerText = ob;
+        document.getElementById('sumCash').innerText = c; document.getElementById('sumOnline').innerText = o;
+        document.getElementById('sumExp').innerText = exp; document.getElementById('sumTotal').innerText = t;
+        document.getElementById('sumLoan').innerText = loan;
+        document.getElementById('sumEarning').innerText = "₹" + earning;
+        document.getElementById('earningBox').style.background = earning >= 0 ? '#27ae60' : '#e74c3c';
+    }
+
+    function shareTrackerReport() {
+        const hideList = ['trackerForm', 'trackerFilters', 'trackerShareBtn'];
+        hideList.forEach(id => document.getElementById(id).style.display = 'none');
+        document.querySelectorAll('.action-col').forEach(col => col.style.display = 'none');
+        html2canvas(document.querySelector("#trackerReportArea")).then(canvas => {
+            canvas.toBlob(blob => {
+                const file = new File([blob], "earnings_report.png", { type: "image/png" });
+                if (navigator.share) navigator.share({ files: [file], title: 'Earnings Report' });
+                hideList.forEach(id => document.getElementById(id).style.display = 'block');
+                document.querySelectorAll('.action-col').forEach(col => col.style.display = 'table-cell');
+            });
+        });
+    }
+
+    /* INVOICE LOGIC */
+    function showInvoice(date, event) {
+        if (event) event.stopPropagation();
+        const invoiceArea = document.getElementById('invoiceArea');
+        const dayItems = expenseEntries.filter(x => x.date === date);
+
+        if (dayItems.length === 0) {
+            invoiceArea.innerHTML = `<div class="invoice-box"><p style="text-align:center;color:#7f8c8d;margin:0;">No expense items recorded for ${dateToDMY(date)}</p></div>`;
+        } else {
+            let total = 0;
+            const rows = dayItems.map(x => {
+                total += x.amount;
+                return `<tr><td>${x.item}</td><td>${x.mode}</td><td>₹${x.amount}</td></tr>`;
+            }).join('');
+            invoiceArea.innerHTML = `
+                <div class="invoice-box">
+                    <h3 style="text-align:center;margin:0 0 2px 0;">Expense Invoice</h3>
+                    <p style="text-align:center;color:#7f8c8d;margin-top:0;">${dateToDMY(date)}</p>
+                    <table>
+                        <thead><tr><th>Item</th><th>Mode</th><th>Amount</th></tr></thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                    <div class="invoice-total">Total: ₹${total}</div>
+                </div>`;
+        }
+        invoiceArea.style.display = 'block';
+        invoiceArea.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    }
+
+    /* EXPENSE PANEL LOGIC */
+    function loadExpItems(arr = expItems) {
+        const sel = document.getElementById('expItem');
+        sel.innerHTML = '';
+        arr.forEach(x => {
+            let o = document.createElement('option');
+            o.text = x; o.value = x;
+            sel.add(o);
+        });
+    }
+
+    function filterExpItems() {
+        const q = document.getElementById('expSearch').value.toLowerCase();
+        loadExpItems(expItems.filter(x => x.toLowerCase().includes(q)));
+    }
+
+    function loadProductFilter() {
+        const select = document.getElementById('trackerProduct');
+        if (!select) return;
+        const current = select.value;
+        const products = [...new Set([
+            ...expItems.filter(item => item !== "Add New Item"),
+            ...expenseEntries.map(entry => entry.item)
+        ])].sort((a, b) => a.localeCompare(b));
+        select.innerHTML = '<option value="">Select a product</option>';
+        products.forEach(product => {
+            const option = document.createElement('option');
+            option.value = product;
+            option.textContent = product;
+            select.appendChild(option);
+        });
+        if (products.includes(current)) select.value = current;
+    }
+
+    function loadSelectedProductMargin() {
+        const item = document.getElementById('expItem')?.value;
+        const marginInput = document.getElementById('expMargin');
+        if (marginInput && item) marginInput.value = productMargins[item] ?? '';
+    }
+
+    function saveProductMargin() {
+        const item = document.getElementById('expItem').value;
+        const margin = parseFloat(document.getElementById('expMargin').value);
+        if (!item || item === "Add New Item") return alert("Select a product first");
+        if (!Number.isFinite(margin) || margin < 0 || margin > 100) {
+            return alert("Enter a profit margin between 0% and 100%");
+        }
+        productMargins[item] = margin;
+        database.ref('productMargins').set(productMargins);
+        loadProductFilter();
+        renderProductReport();
+        alert("Profit margin saved for " + item);
+    }
+
+    function addExpenseEntry() {
+        const dateVal = document.getElementById('expDate').value;
+        if (!dateVal) return alert("Select a working date first");
+
+        let selected = document.getElementById('expItem').value;
+        const newItemVal = document.getElementById('expNewItem').value.trim();
+
+        if (selected === "Add New Item" && newItemVal) {
+            expItems.splice(expItems.length - 1, 0, newItemVal);
+            database.ref('expItems').set(expItems); // SYNC TO FIREBASE
+            selected = newItemVal;
+            loadExpItems();
+        }
+
+        const amount = parseFloat(document.getElementById('expAmt').value) || 0;
+        const mode = document.getElementById('expMode').value;
+
+        if (!selected || selected === "Add New Item" || amount <= 0) {
+            return alert("Please select/enter an item and a valid amount");
+        }
+
+        const expense = { id: editingExpenseId !== null ? editingExpenseId : Date.now(), date: dateVal, item: selected, amount, mode };
+        if (editingExpenseId !== null) {
+            expenseEntries = expenseEntries.map(entry =>
+                String(entry.id) === String(editingExpenseId) ? expense : entry
+            );
+        } else {
+            expenseEntries.push(expense);
+        }
+
+        editingExpenseId = null;
+        database.ref('expenseEntries').set(expenseEntries); // SYNC TO FIREBASE
+        document.getElementById('expAmt').value = '';
+        document.getElementById('expNewItem').value = '';
+        document.getElementById('expMargin').value = productMargins[selected] ?? '';
+        document.querySelector('#expensePanelArea .btn-main').innerText = "Save Expense";
+    }
+
+    function editExpenseEntry(id, event) {
+        if (event) event.stopPropagation();
+        const entry = expenseEntries.find(x => String(x.id) === String(id));
+        if (!entry) return;
+        document.getElementById('expDate').value = entry.date;
+        document.getElementById('expItem').value = entry.item;
+        document.getElementById('expAmt').value = entry.amount;
+        document.getElementById('expMode').value = entry.mode;
+        document.getElementById('expMargin').value = productMargins[entry.item] ?? '';
+        editingExpenseId = id;
+        document.querySelector('#expensePanelArea .btn-main').innerText = "Update Expense";
+        document.getElementById('expAmt').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function deleteExpenseEntry(id, event) {
+        if (event) event.stopPropagation();
+        if (!confirm("Delete this expense entry?")) return;
+        expenseEntries = expenseEntries.filter(x => String(x.id) !== String(id));
+        database.ref('expenseEntries').set(expenseEntries); // SYNC TO FIREBASE
+    }
+
+    function renderExpensePanel() {
+        const dateVal = document.getElementById('expDate').value;
+        const day = expenseEntries.filter(x => x.date === dateVal);
+
+        const cash = day.filter(x => x.mode === 'Cash').reduce((a, b) => a + b.amount, 0);
+        const online = day.filter(x => x.mode === 'Online').reduce((a, b) => a + b.amount, 0);
+        document.getElementById('expCash').innerText = cash;
+        document.getElementById('expOnline').innerText = online;
+        document.getElementById('expTotal').innerText = cash + online;
+
+        const rowsEl = document.getElementById('expenseRows');
+        rowsEl.innerHTML = '';
+        day.forEach(x => {
+            rowsEl.innerHTML += `<tr>
+                <td>${x.item}</td>
+                <td>₹${x.amount}</td>
+                <td>${x.mode}</td>
+                <td class="action-col"><button class="btn-edit" onclick="editExpenseEntry(${x.id}, event)">Edit</button><button class="btn-delete" onclick="deleteExpenseEntry(${x.id}, event)">Del</button></td>
+            </tr>`;
+        });
+
+        const month = dateVal.slice(0, 7);
+        const monthTotal = expenseEntries.filter(x => x.date.startsWith(month)).reduce((a, b) => a + b.amount, 0);
+        document.getElementById('expMonthly').innerHTML = `Month: <strong>${month}</strong> &nbsp;|&nbsp; Total Expense: <strong>₹${monthTotal}</strong>`;
+        loadProductFilter();
+    }
+
+    function renderProductReport() {
+        const report = document.getElementById('trackerProductReport');
+        const product = document.getElementById('trackerProduct')?.value;
+        const month = document.getElementById('filterMonth')?.value;
+        const year = parseInt(document.getElementById('filterYear')?.value);
+        if (!report || !product || !Number.isFinite(year) || month === "all") {
+            if (report) report.innerHTML = '<h3>Product Monthly Report</h3><div>Select a specific month and product to see expense and estimated profit.</div>';
+            return;
+        }
+
+        const monthNumber = parseInt(month);
+        const monthKey = `${year}-${String(monthNumber + 1).padStart(2, '0')}`;
+        const productEntries = expenseEntries.filter(entry =>
+            entry.item === product && entry.date.startsWith(monthKey)
+        );
+        const expense = productEntries.reduce((total, entry) => total + (Number(entry.amount) || 0), 0);
+        const margin = Number(productMargins[product]);
+        const profit = Number.isFinite(margin) ? expense * margin / 100 : null;
+
+        report.innerHTML = `
+            <h3>${product} — ${months[monthNumber]} ${year}</h3>
+            <div class="product-report-grid">
+                <div class="product-metric"><small>Monthly Expense</small><strong>₹${expense.toLocaleString('en-IN')}</strong></div>
+                <div class="product-metric"><small>Profit Margin</small><strong>${Number.isFinite(margin) ? margin + '%' : 'Not set'}</strong></div>
+                <div class="product-metric product-profit"><small>Estimated Profit</small><strong>${profit === null ? 'Set margin first' : '₹' + profit.toLocaleString('en-IN', { maximumFractionDigits: 2 })}</strong></div>
+            </div>`;
+    }
+
+    function exportExpenseToTracker() {
+        const dateVal = document.getElementById('expDate').value;
+        if (!dateVal) return alert("Select a working date first");
+
+        const total = expenseEntries.filter(x => x.date === dateVal).reduce((a, b) => a + b.amount, 0);
+        if (total === 0) return alert("No expenses recorded for this date yet");
+
+        // Exporting creates a new tracker row. Existing rows are never
+        // changed automatically; use that row's Edit button to update it.
+        entries.push({ id: Date.now(), date: dateVal, ob: 0, cash: 0, online: 0, expenses: total, loan: 0 });
+        database.ref('earningsData').set(entries); // SYNC TO FIREBASE
+
+        document.getElementById('date').value = dateVal;
+        document.getElementById('expenses').value = total;
+        switchPage('tracker', document.getElementById('nav-btn-tracker'));
+        alert("Expense ₹" + total + " exported to Earnings Tracker for " + dateToDMY(dateVal));
+    }
+</script>
+</body>
+</html>
